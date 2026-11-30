@@ -59,7 +59,110 @@ function toast(msg,accion,fn){
 function setSync(txt,err){const s=$('sync');s.textContent=txt;s.classList.toggle('err',!!err)}
 const porDia=s=>eventos.filter(e=>e.fecha===s).sort((a,b)=>(a.ini||'').localeCompare(b.ini||''));
 
+// Cansancio: guardias superpuestas, horas seguidas y descanso corto
+const TRABAJO=['g24','g12','noc','fel','con'];
+const HORA=36e5;
+const esPasiva=e=>clave(e.nota)==='pasiva'||clave(e.lugar)==='pasiva';
+const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const descT=e=>(CORTO[e.tipo]||'Turno')+(e.lugar?' · '+e.lugar:esPasiva(e)?' · Pasiva':'');
+function intervalos(){
+  return eventos.filter(e=>TRABAJO.includes(e.tipo)&&!cedida(e)&&e.ini&&horas(e)>0).map(e=>{
+    const [h,m]=e.ini.split(':').map(Number); const d=parse(e.fecha); d.setHours(h,m,0,0);
+    const ini=d.getTime(); return {e,ini,fin:ini+horas(e)*HORA,pasiva:esPasiva(e)};
+  }).sort((a,b)=>a.ini-b.ini);
+}
+function calcularAlertas(){
+  const iv=intervalos().filter(x=>!x.pasiva); // las pasivas son de disponibilidad: no cuentan
+  const out=[];
+  for(let i=0;i<iv.length;i++)for(let j=i+1;j<iv.length&&iv[j].ini<iv[i].fin;j++){
+    const a=iv[i].e,b=iv[j].e;
+    out.push({grave:true,fecha:b.fecha,que:'Turnos superpuestos',det:`${descT(a)} (${fechaCorta(a.fecha)}, ${rango(a)}) y ${descT(b)} (${fechaCorta(b.fecha)}, ${rango(b)})`});
+  }
+  // bloques de trabajo continuo: un corte de 1 h o menos no cuenta como descanso
+  const bloques=[]; let bl=null;
+  for(const x of iv){ if(bl&&x.ini-bl.fin<=HORA){bl.fin=Math.max(bl.fin,x.fin);bl.items.push(x)} else {bl={ini:x.ini,fin:x.fin,items:[x]};bloques.push(bl)} }
+  for(const b of bloques){
+    const hs=Math.round((b.fin-b.ini)/HORA);
+    if(hs>24&&b.items.length>1)out.push({grave:hs>=36,fecha:b.items[0].e.fecha,que:`${hs} h de trabajo seguidas`,det:b.items.map(x=>`${descT(x.e)} (${fechaCorta(x.e.fecha)}, ${rango(x.e)})`).join(' → ')});
+  }
+  const conGuardia=b=>b.items.some(x=>TIPOS[x.e.tipo]?.guardia);
+  for(let i=1;i<bloques.length;i++){
+    const gap=(bloques[i].ini-bloques[i-1].fin)/HORA;
+    if(gap>1&&gap<12&&conGuardia(bloques[i-1])&&conGuardia(bloques[i])){
+      const a=bloques[i-1].items.at(-1).e,b=bloques[i].items[0].e;
+      out.push({grave:gap<8,fecha:b.fecha,que:`Solo ${Math.round(gap)} h de descanso`,det:`${descT(a)} termina ${fechaCorta(iso(new Date(bloques[i-1].fin)))} a las ${hhmm(bloques[i-1].fin)} y ${descT(b)} empieza ${fechaCorta(b.fecha)} a las ${b.ini}`});
+    }
+  }
+  return out.sort((a,b)=>a.fecha.localeCompare(b.fecha));
+}
+let diasAlerta=new Set();
+function renderAlertas(){
+  const todas=calcularAlertas();
+  diasAlerta=new Set(todas.map(a=>a.fecha));
+  const desde=iso(new Date(Date.now()-864e5));
+  const prox=todas.filter(a=>a.fecha>=desde);
+  $('alertas').hidden=!prox.length;
+  $('alertas-lista').innerHTML=prox.slice(0,10).map(a=>`<li class="${a.grave?'grave':''}" data-d="${a.fecha}" tabindex="0" role="button"><span class="ico">!</span><div><div class="que">${fechaCorta(a.fecha)} · ${esc(a.que)}</div><div class="det">${esc(a.det)}</div></div></li>`).join('')
+    +(prox.length>10?`<li class="det">y ${prox.length-10} alertas más</li>`:'');
+}
+$('alertas-lista').addEventListener('click',e=>{const li=e.target.closest('li[data-d]');if(li)elegirDia(li.dataset.d)});
+$('alertas-lista').addEventListener('keydown',e=>{if(e.key==='Enter'){const li=e.target.closest('li[data-d]');if(li)elegirDia(li.dataset.d)}});
+
+// Horas de trabajo por semana (lunes a domingo)
+const LIMITE_SEMANA=60;
+function lunesDe(d){const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function horasSemana(l){
+  const f=new Date(l);f.setDate(f.getDate()+7); const a=iso(l),b=iso(f); let t=0,p=0;
+  for(const e of eventos){if(e.fecha<a||e.fecha>=b||!TRABAJO.includes(e.tipo)||cedida(e))continue; if(esPasiva(e))p+=horas(e); else t+=horas(e)}
+  return {t,p};
+}
+const cortaF=d=>d.getDate()+' '+MESES[d.getMonth()].slice(0,3);
+function cabSemana(l){
+  const f=new Date(l);f.setDate(f.getDate()+6); const {t,p}=horasSemana(l);
+  return `<div class="sem-head"><span>Semana del ${cortaF(l)} al ${cortaF(f)}</span><span><b class="${t>LIMITE_SEMANA?'cargada':''}">${t} h</b> de trabajo${p?` · ${p} h de pasiva`:''}${t>LIMITE_SEMANA?' · semana cargada':''}</span></div>`;
+}
+
+// Vistas: mes, semana y lista
+let anclaLista=null;
+let modo=ls.get('ag_vista')||(matchMedia('(max-width:560px)').matches?'lista':'mes');
+function filaDia(s){
+  const ev=porDia(s), d=parse(s);
+  const cls=['sem-dia',s===iso(hoy)?'today':'',s===sel?'sel':''].join(' ');
+  return `<div class="${cls}" data-d="${s}"><div class="sem-fecha"><span>${DIAS[d.getDay()].slice(0,3)}</span><b>${d.getDate()}</b>${diasAlerta.has(s)?'<span class="tag pend">alerta</span>':''}</div><div class="sem-items">${ev.length?ev.map(e=>itemHTML(e,false)).join(''):'<div class="libre">Libre</div>'}</div></div>`;
+}
+function renderVistas(){
+  const esMes=modo==='mes';
+  $('grid').hidden=!esMes; $('dow').hidden=!esMes; $('legend').hidden=!esMes;
+  $('vista-semana').hidden=modo!=='semana'; $('vista-lista').hidden=modo!=='lista';
+  document.querySelectorAll('.modos button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.modo===modo)));
+  $('prev').setAttribute('aria-label',esMes?'Mes anterior':modo==='semana'?'Semana anterior':'4 semanas antes');
+  $('next').setAttribute('aria-label',esMes?'Mes siguiente':modo==='semana'?'Semana siguiente':'4 semanas después');
+  if(modo==='semana'){
+    const l=lunesDe(parse(sel)); const f=new Date(l);f.setDate(f.getDate()+6);
+    $('mes').textContent=`${cortaF(l)} – ${cortaF(f)} ${f.getFullYear()}`;
+    const filas=[];for(let i=0;i<7;i++){const d=new Date(l);d.setDate(l.getDate()+i);filas.push(filaDia(iso(d)))}
+    $('vista-semana').innerHTML=cabSemana(l)+filas.join('');
+  }
+  if(modo==='lista'){
+    if(!anclaLista)anclaLista=lunesDe(parse(sel));
+    const l0=new Date(anclaLista); const f=new Date(l0);f.setDate(f.getDate()+27);
+    $('mes').textContent=`${cortaF(l0)} – ${cortaF(f)} ${f.getFullYear()}`;
+    const partes=[];
+    for(let w=0;w<4;w++){
+      const l=new Date(l0);l.setDate(l0.getDate()+7*w); const filas=[];
+      for(let i=0;i<7;i++){const d=new Date(l);d.setDate(l.getDate()+i);const s=iso(d);if(porDia(s).length||s===sel)filas.push(filaDia(s))}
+      partes.push(cabSemana(l)+(filas.join('')||'<div class="sem-dia"><div></div><div class="libre">Semana sin turnos</div></div>'));
+    }
+    $('vista-lista').innerHTML=partes.join('');
+  }
+}
+document.querySelector('.modos').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-modo]');if(!b)return;
+  modo=b.dataset.modo;ls.set('ag_vista',modo);anclaLista=null;render();
+});
+
 function renderCal(){
+  renderVistas(); if(modo!=='mes')return;
   $('mes').textContent=MESES[vista.getMonth()]+' '+vista.getFullYear();
   const first=new Date(vista.getFullYear(),vista.getMonth(),1);
   const start=new Date(first); start.setDate(1-((first.getDay()+6)%7));
@@ -68,7 +171,7 @@ function renderCal(){
     const d=new Date(start); d.setDate(start.getDate()+i);
     if(i>=35&&d.getMonth()!==vista.getMonth())break;
     const s=iso(d), ev=porDia(s);
-    const cls=['day',d.getMonth()!==vista.getMonth()?'out':'',s===hoyS?'today':'',s===sel?'sel':''].join(' ');
+    const cls=['day',d.getMonth()!==vista.getMonth()?'out':'',s===hoyS?'today':'',s===sel?'sel':'',diasAlerta.has(s)?'alerta':''].join(' ');
     const chips=ev.slice(0,3).map(e=>`<div class="chip${cedida(e)?' cedida':''}" style="--c:${color(e.tipo)}">${e.ini?e.ini+' ':''}${esc((TIPOS[e.tipo]||TIPOS.otro).label.split(' /')[0])}</div>`).join('');
     const more=ev.length>3?`<div class="more">+${ev.length-3} más</div>`:'';
     cells.push(`<div class="${cls}" data-d="${s}" tabindex="0" role="button" aria-label="${fechaLarga(s)}, ${ev.length} turnos"><span class="num">${d.getDate()}</span>${chips}${more}</div>`);
@@ -200,7 +303,7 @@ $('cobro-tabla').addEventListener('click',async ev=>{
     await batch.commit();toast(g.pend.length+' guardias de '+g.nombre+' marcadas como cobradas');
   }catch(err){errGuardar(err)}
 });
-function render(){renderCobro();renderCal();renderDia();renderProx();renderStats();actualizarSugerencias();vistaPrevia();actualizarOrden()}
+function render(){renderAlertas();renderCobro();renderCal();renderDia();renderProx();renderStats();actualizarSugerencias();vistaPrevia();actualizarOrden()}
 
 // Sincronización en vivo
 function escuchar(){
@@ -392,14 +495,20 @@ function borrarTurno(b){
 }
 
 // Navegación
-$('prev').onclick=()=>{vista=new Date(vista.getFullYear(),vista.getMonth()-1,1);render()};
-$('next').onclick=()=>{vista=new Date(vista.getFullYear(),vista.getMonth()+1,1);render()};
-$('btn-hoy').onclick=()=>{vista=new Date(hoy.getFullYear(),hoy.getMonth(),1);sel=iso(hoy);if(!editId)$('f-fecha').value=sel;render()};
+function mover(dir){
+  if(modo==='mes'){vista=new Date(vista.getFullYear(),vista.getMonth()+dir,1);render();return}
+  if(modo==='lista'){const l=anclaLista?new Date(anclaLista):lunesDe(parse(sel));l.setDate(l.getDate()+dir*28);anclaLista=l;elegirDia(iso(l));return}
+  const d=parse(sel);d.setDate(d.getDate()+dir*7);elegirDia(iso(d));
+}
+$('prev').onclick=()=>mover(-1);
+$('next').onclick=()=>mover(1);
+$('btn-hoy').onclick=()=>{anclaLista=null;vista=new Date(hoy.getFullYear(),hoy.getMonth(),1);sel=iso(hoy);if(!editId)$('f-fecha').value=sel;render()};
 function elegirDia(s){sel=s;const d=parse(s);if(d.getMonth()!==vista.getMonth())vista=new Date(d.getFullYear(),d.getMonth(),1);if(!editId)$('f-fecha').value=s;render()}
 $('grid').addEventListener('click',e=>{const c=e.target.closest('.day');if(c)elegirDia(c.dataset.d)});
 $('grid').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('day')){e.preventDefault();elegirDia(e.target.dataset.d)}});
-for(const id of ['dia-lista','prox-lista']){
-  $(id).addEventListener('click',e=>{const del=e.target.closest('.item-del');if(del){e.stopPropagation();borrarTurno(del);return}const it=e.target.closest('.item');if(!it)return;const ev=eventos.find(x=>x.id===it.dataset.id);if(ev&&id==='prox-lista')elegirDia(ev.fecha);editar(it.dataset.id)});
+for(const id of ['vista-semana','vista-lista'])$(id).addEventListener('click',e=>{if(e.target.closest('.item'))return;const f=e.target.closest('.sem-dia[data-d]');if(f)elegirDia(f.dataset.d)});
+for(const id of ['dia-lista','prox-lista','vista-semana','vista-lista']){
+  $(id).addEventListener('click',e=>{const del=e.target.closest('.item-del');if(del){e.stopPropagation();borrarTurno(del);return}const it=e.target.closest('.item');if(!it)return;const ev=eventos.find(x=>x.id===it.dataset.id);if(ev&&id!=='dia-lista')elegirDia(ev.fecha);editar(it.dataset.id)});
   $(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('item'))e.target.click()});
 }
 

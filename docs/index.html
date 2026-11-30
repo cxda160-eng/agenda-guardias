@@ -120,6 +120,39 @@ textarea{resize:vertical;min-height:54px}
 .dias label{display:inline-flex;align-items:center;gap:4px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}
 .dias input{width:auto;margin:0}
 #rep-prev{margin:0}
+/* Vistas del calendario */
+.calbar{flex-wrap:wrap}
+.modos{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.modos button{border:0;border-radius:0;padding:5px 10px;font-size:13px;background:var(--surface)}
+.modos button+button{border-left:1px solid var(--line)}
+.modos button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.vista-alt{display:grid}
+.sem-dia{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.sem-dia.today{background:var(--today)}
+.sem-dia.sel{box-shadow:inset 3px 0 0 var(--accent)}
+.sem-fecha{font-family:var(--f-mono);font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.sem-fecha b{font-family:var(--f-display);font-size:18px;color:var(--ink);font-weight:500}
+.sem-items{display:grid;gap:4px;min-width:0}
+.sem-items .item{padding:4px 6px 4px 0}
+.libre{color:var(--muted);font-size:13px;padding-top:4px}
+.sem-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 12px;background:var(--bg);border-bottom:1px solid var(--line);font-size:13px}
+.sem-head b{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sem-head .cargada{color:var(--danger);font-weight:700}
+/* Alertas */
+.alertas{border-color:var(--t-g12)}
+.alertas-lista{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.alertas-lista li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:8px;background:var(--bg);cursor:pointer}
+.alertas-lista li:hover{outline:1px solid var(--line)}
+.alertas-lista .ico{font-weight:700;color:var(--t-g12);font-family:var(--f-mono)}
+.alertas-lista .grave .ico{color:var(--danger)}
+.alertas-lista .que{font-weight:700}
+.alertas-lista .det{font-size:13px;color:var(--muted)}
+.day.alerta .num::after{content:"!";display:inline-block;margin-left:4px;width:14px;height:14px;line-height:14px;text-align:center;border-radius:50%;background:var(--t-g12);color:#fff;font-size:10px;font-weight:700}
+@media (max-width:560px){
+  .modos{order:5;width:100%}
+  .modos button{flex:1}
+}
+
 /* Que ningún bloque empuje el ancho de la página en el celular */
 .wrap>*,.main>*,.panel>*,.card>*,.cobro>*{min-width:0}
 .tabla-wrap{max-width:100%}
@@ -258,15 +291,30 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
     </details>
   </section>
 
+  <section class="card alertas" id="alertas" hidden aria-labelledby="alertas-titulo">
+    <div class="cobro-head">
+      <h3 id="alertas-titulo">Alertas de cansancio</h3>
+      <span class="mini">desde hoy</span>
+    </div>
+    <ul class="alertas-lista" id="alertas-lista"></ul>
+  </section>
+
   <div class="main">
     <section class="cal" aria-label="Calendario">
       <div class="calbar">
-        <button id="prev" type="button" aria-label="Mes anterior">‹</button>
+        <button id="prev" type="button" aria-label="Anterior">‹</button>
         <h2 id="mes">…</h2>
-        <button id="next" type="button" aria-label="Mes siguiente">›</button>
+        <button id="next" type="button" aria-label="Siguiente">›</button>
+        <div class="modos" role="group" aria-label="Vista">
+          <button type="button" data-modo="mes" aria-pressed="true">Mes</button>
+          <button type="button" data-modo="semana" aria-pressed="false">Semana</button>
+          <button type="button" data-modo="lista" aria-pressed="false">Lista</button>
+        </div>
       </div>
-      <div class="dow"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
+      <div class="dow" id="dow"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
       <div class="grid" id="grid"></div>
+      <div class="vista-alt" id="vista-semana" hidden></div>
+      <div class="vista-alt" id="vista-lista" hidden></div>
       <div class="legend" id="legend" style="padding:10px 12px"></div>
     </section>
 
@@ -358,6 +406,6 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
 </div>
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>
