@@ -64,7 +64,9 @@ const TRABAJO=['g24','g12','noc','fel','con'];
 const HORA=36e5;
 const esPasiva=e=>clave(e.nota)==='pasiva'||clave(e.lugar)==='pasiva';
 const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
-const descT=e=>(CORTO[e.tipo]||'Turno')+(e.lugar?' · '+e.lugar:esPasiva(e)?' · Pasiva':'');
+const INI_TIPO={g24:'24',g12:'12',noc:'N',fel:'Fe',con:'C',plan:'Pl',otro:'·'};
+const inicialDia=e=>{const l=(e.lugar||'').trim()||(esPasiva(e)?'Pasiva':'');return l?l[0].toUpperCase():INI_TIPO[e.tipo]||'·'};
+const descT=e=>(CORTO[e.tipo]||'Turno')+(e.lugar?' · '+e.lugar:esPasiva(e)?' · Pasiva':e.tipo==='plan'&&e.nota?' · '+e.nota:'');
 function intervalos(){
   return eventos.filter(e=>TRABAJO.includes(e.tipo)&&!cedida(e)&&e.ini&&horas(e)>0).map(e=>{
     const [h,m]=e.ini.split(':').map(Number); const d=parse(e.fecha); d.setHours(h,m,0,0);
@@ -172,9 +174,10 @@ function renderCal(){
     if(i>=35&&d.getMonth()!==vista.getMonth())break;
     const s=iso(d), ev=porDia(s);
     const cls=['day',d.getMonth()!==vista.getMonth()?'out':'',s===hoyS?'today':'',s===sel?'sel':'',diasAlerta.has(s)?'alerta':''].join(' ');
-    const chips=ev.slice(0,3).map(e=>`<div class="chip${cedida(e)?' cedida':''}" style="--c:${color(e.tipo)}">${e.ini?e.ini+' ':''}${esc((TIPOS[e.tipo]||TIPOS.otro).label.split(' /')[0])}</div>`).join('');
+    const fondo=ev.length?`<div class="fondo">${ev.slice(0,2).map(e=>`<span class="${cedida(e)?'ced':esPasiva(e)?'pas':''}" style="--c:${color(e.tipo)}"></span>`).join('')}</div>`:'';
+    const chips=ev.slice(0,3).map(e=>`<div class="chip${cedida(e)?' cedida':''}" style="--c:${color(e.tipo)}" title="${esc(descT(e))}"><b class="ini">${esc(inicialDia(e))}</b><span class="txt">${e.ini&&!['g24','noc'].includes(e.tipo)?e.ini+' ':''}${esc(descT(e))}</span></div>`).join('');
     const more=ev.length>3?`<div class="more">+${ev.length-3} más</div>`:'';
-    cells.push(`<div class="${cls}" data-d="${s}" tabindex="0" role="button" aria-label="${fechaLarga(s)}, ${ev.length} turnos"><span class="num">${d.getDate()}</span>${chips}${more}</div>`);
+    cells.push(`<div class="${cls}${ev.length?' lleno':''}" data-d="${s}" tabindex="0" role="button" aria-label="${fechaLarga(s)}, ${ev.length?ev.map(descT).join(', '):'sin turnos'}">${fondo}<span class="num">${d.getDate()}</span>${chips}${more}</div>`);
   }
   $('grid').innerHTML=cells.join('');
 }

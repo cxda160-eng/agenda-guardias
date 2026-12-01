@@ -65,13 +65,13 @@ button:disabled{opacity:.55;cursor:default}
 .day{min-height:92px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:5px 5px 6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;position:relative}
 .day:nth-child(7n){border-right:0}
 .day.out{opacity:.4}
-.day.today{background:var(--today)}
-.day.sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.day.today:not(.lleno){background:var(--today)}
+.day.sel{box-shadow:inset 0 0 0 3px var(--accent)}
 .num{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
 .day.today .num{color:var(--accent);font-weight:700}
 .chip{font-size:11px;line-height:1.25;padding:2px 5px;border-radius:4px;color:#fff;background:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .more{font-size:11px;color:var(--muted)}
-@media (max-width:520px){.day{min-height:62px;padding:3px}.chip{font-size:0;height:6px;padding:0;border-radius:3px}.more{font-size:10px}}
+@media (max-width:520px){.day{min-height:62px;padding:3px}.more{font-size:10px}}
 .panel{display:grid;gap:14px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px;min-width:0}
 .card h3{font-family:var(--f-display);font-weight:500;font-size:18px;margin:0;text-transform:capitalize}
@@ -120,6 +120,23 @@ textarea{resize:vertical;min-height:54px}
 .dias label{display:inline-flex;align-items:center;gap:4px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}
 .dias input{width:auto;margin:0}
 #rep-prev{margin:0}
+/* Día pintado según sus turnos */
+.day{isolation:isolate}
+.fondo{position:absolute;inset:0;display:flex;flex-direction:column;z-index:-1;pointer-events:none}
+.fondo span{flex:1;background:color-mix(in srgb,var(--c) 24%,var(--surface))}
+.fondo span+span{border-top:1px dashed color-mix(in srgb,var(--ink) 25%,transparent)}
+.fondo span.pas{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,var(--surface)) 0 6px,color-mix(in srgb,var(--c) 6%,var(--surface)) 6px 12px)}
+.fondo span.ced{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 22%,var(--surface)) 0 6px,var(--surface) 6px 12px)}
+.day.lleno .chip{background:transparent;color:color-mix(in srgb,var(--c) 65%,var(--ink));padding:0 2px;font-weight:700}
+.day.lleno .num{color:var(--ink)}
+.chip .ini{display:none}
+.day.today .num{align-self:flex-start;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px;font-weight:700}
+@media (max-width:520px){
+  .day.lleno .chip{font-size:11px;line-height:1.2;text-align:center}
+  .chip .txt{display:none}
+  .chip .ini{display:inline}
+}
+
 /* Vistas del calendario */
 .calbar{flex-wrap:wrap}
 .modos{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -406,6 +423,6 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
 </div>
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
