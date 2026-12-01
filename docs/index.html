@@ -120,6 +120,15 @@ textarea{resize:vertical;min-height:54px}
 .dias label{display:inline-flex;align-items:center;gap:4px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}
 .dias input{width:auto;margin:0}
 #rep-prev{margin:0}
+.tarifa-form{display:grid;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.tarifa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:8px 10px;border-radius:8px;background:var(--bg)}
+.tarifa .t{font-weight:700}
+.tarifa .m{font-size:13px;color:var(--muted)}
+.tarifa .acc{display:flex;gap:6px;flex-wrap:wrap}
+.tarifa .acc button{font-size:12px;padding:3px 8px}
+.day.feriado .num{color:var(--danger);font-weight:700}
+.tag.fer{color:var(--danger);border-color:var(--danger)}
+
 /* Día pintado según sus turnos */
 .day{isolation:isolate}
 .fondo{position:absolute;inset:0;display:flex;flex-direction:column;z-index:-1;pointer-events:none}
@@ -217,12 +226,12 @@ textarea{resize:vertical;min-height:54px}
 .tag.pend{color:var(--t-g12);border-color:var(--t-g12)}
 .tag.ced{color:var(--muted)}
 .tag.fijo{color:var(--t-noc);border-color:var(--t-noc)}
-.valores select{width:auto;padding:4px 6px;font-size:14px}
-.valores input:disabled{opacity:.5}
+#valores-tabla select{width:auto;padding:4px 6px;font-size:14px}
+#valores-tabla input:disabled{opacity:.5}
 .item.cedida .t{text-decoration:line-through;color:var(--muted)}
 .chip-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:1px}
 .valores summary{cursor:pointer;font-weight:700}
-.valores input{width:9em;padding:4px 6px;font-size:14px;text-align:right;font-family:var(--f-mono)}
+#valores-tabla input{width:9em;padding:4px 6px;font-size:14px;text-align:right;font-family:var(--f-mono)}
 #cobro-resumen{padding:0;border:0}
 .chip.cedida{opacity:.45;text-decoration:line-through}
 
@@ -301,6 +310,46 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
       <div class="tabla-wrap"><table class="tabla" id="cobro-tabla"></table></div>
       <p class="note" style="margin:0">Montos brutos que cargaste en cada guardia. Las guardias que cediste no se suman.</p>
     </div>
+    <details class="valores" id="tarifas">
+      <summary>Tarifas por lugar</summary>
+      <p class="note" style="margin:6px 0">Para lugares que pagan distinto según el día. La agenda calcula sola el valor de cada guardia: días de semana o sábado, domingo y feriado, proporcional a las horas, y marca como sueldo fijo los días que elijas.</p>
+      <p class="err-msg" id="tarifas-reglas" hidden>Para usar tarifas falta actualizar las reglas de Firebase. Pedíselo a Claude.</p>
+      <div class="list" id="tarifas-lista"></div>
+      <div class="actions"><button id="t-nueva" type="button" hidden>+ Agregar tarifa de otro lugar</button></div>
+      <form id="tf" class="tarifa-form">
+        <div class="row">
+          <label for="t-lugar">Lugar<input id="t-lugar" type="text" list="lugares" autocomplete="off" required maxlength="80" placeholder="Ej.: Fernández"></label>
+          <label for="t-desde">Aplicar desde el mes<input id="t-desde" type="month" required></label>
+        </div>
+        <fieldset class="dias" id="t-fijo">
+          <legend class="mini">Sueldo fijo los días (no se cobran aparte)</legend>
+          <label><input type="checkbox" value="1">Lun</label><label><input type="checkbox" value="2">Mar</label><label><input type="checkbox" value="3">Mié</label><label><input type="checkbox" value="4">Jue</label><label><input type="checkbox" value="5">Vie</label><label><input type="checkbox" value="6">Sáb</label><label><input type="checkbox" value="0">Dom</label>
+        </fieldset>
+        <div class="row">
+          <label for="t-base">El valor es por
+            <select id="t-base"><option value="24">Guardia de 24 h</option><option value="12">Guardia de 12 h</option></select>
+          </label>
+          <label for="t-atraso">Se cobra
+            <select id="t-atraso"><option value="0">El mismo mes</option><option value="1">1 mes después</option><option value="2" selected>2 meses después</option><option value="3">3 meses después</option></select>
+          </label>
+        </div>
+        <span class="mini">Lunes a viernes</span>
+        <div class="row">
+          <label for="t-lv-bruto">Bruto ($)<input id="t-lv-bruto" type="number" inputmode="numeric" min="0" step="1" required></label>
+          <label for="t-lv-neto">Neto ($)<input id="t-lv-neto" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional"></label>
+        </div>
+        <span class="mini">Sábado, domingo y feriado</span>
+        <div class="row">
+          <label for="t-sd-bruto">Bruto ($)<input id="t-sd-bruto" type="number" inputmode="numeric" min="0" step="1" required></label>
+          <label for="t-sd-neto">Neto ($)<input id="t-sd-neto" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional"></label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="t-guardar" type="submit">Guardar y aplicar</button>
+          <button id="t-cancelar" type="button" hidden>Cancelar</button>
+        </div>
+        <p class="note" id="t-prev" style="margin:0"></p>
+      </form>
+    </details>
     <details class="valores" id="valores">
       <summary>Valor de cada guardia · <span id="valores-mes"></span></summary>
       <p class="note" style="margin:6px 0">Se carga por mes. Elegí cómo se cobra cada tipo y lugar en este mes: <b>Por guardia</b> (con su valor bruto), <b>Sueldo fijo</b> o <b>Sin cobro</b>, como las pasivas. <b>Aplicar</b> lo pone en las guardias de este mes que todavía no cobraste. Para otro mes, cambiá de mes con las flechas del calendario.</p>
@@ -423,6 +472,6 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
 </div>
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>

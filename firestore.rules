@@ -14,7 +14,7 @@ service cloud.firestore {
     }
 
     function turnoValido(d) {
-      return d.keys().hasOnly(['tipo', 'fecha', 'ini', 'fin', 'lugar', 'nota', 'creadoPor', 'creado', 'editado', 'monto', 'cobrada', 'cambio', 'colega', 'pago'])
+      return d.keys().hasOnly(['tipo', 'fecha', 'ini', 'fin', 'lugar', 'nota', 'creadoPor', 'creado', 'editado', 'monto', 'cobrada', 'cambio', 'colega', 'pago', 'neto'])
         && d.keys().hasAll(['tipo', 'fecha'])
         && d.tipo in ['g24', 'g12', 'noc', 'fel', 'con', 'plan', 'otro']
         && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -26,7 +26,8 @@ service cloud.firestore {
         && d.get('cobrada', false) is bool
         && d.get('cambio', '') in ['', 'cedida', 'tomada']
         && d.get('colega', '') is string && d.get('colega', '').size() <= 40
-        && d.get('pago', '') in ['', 'fijo'];
+        && d.get('pago', '') in ['', 'fijo']
+        && d.get('neto', 0) is number && d.get('neto', 0) >= 0 && d.get('neto', 0) < 100000000;
     }
 
     match /agendas/{agenda}/meta/info {
@@ -34,6 +35,15 @@ service cloud.firestore {
       allow create: if claveValida(agenda) && request.resource.data.keys().hasOnly(['creada', 'version']);
     }
 
+    // Tarifas por lugar (valores de guardia por tipo de día)
+    match /agendas/{agenda}/config/tarifas {
+      allow read: if claveValida(agenda);
+      allow write: if claveValida(agenda)
+        && exists(/databases/$(database)/documents/agendas/$(agenda)/meta/info)
+        && request.resource.data.keys().hasOnly(['lugares', 'actualizado'])
+        && request.resource.data.lugares is map
+        && request.resource.data.lugares.size() <= 30;
+    }
     match /agendas/{agenda}/turnos/{turno} {
       allow read: if claveValida(agenda);
       allow create, update: if claveValida(agenda)
