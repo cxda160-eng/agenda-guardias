@@ -9,7 +9,8 @@ const TIPOS = {
   fel:{label:'Fellowship / cardiología', ini:'08:00', fin:'16:00'},
   con:{label:'Consultorio / otro trabajo', ini:'14:00', fin:'18:00'},
   plan:{label:'Plan compartido', ini:'', fin:''},
-  otro:{label:'Otro', ini:'', fin:''}
+  otro:{label:'Otro', ini:'', fin:''},
+  vac:{label:'Vacaciones', ini:'', fin:''}
 };
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 // Feriados nacionales de Argentina, en la fecha en que se observan (no incluye días no laborables)
@@ -71,8 +72,8 @@ const TRABAJO=['g24','g12','noc','fel','con'];
 const HORA=36e5;
 const esPasiva=e=>clave(e.nota)==='pasiva'||clave(e.lugar)==='pasiva';
 const hhmm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
-const INI_TIPO={g24:'24',g12:'12',noc:'N',fel:'Fe',con:'C',plan:'Pl',otro:'·'};
-const inicialDia=e=>{const l=(e.lugar||'').trim()||(esPasiva(e)?'Pasiva':'');return l?l[0].toUpperCase():INI_TIPO[e.tipo]||'·'};
+const INI_TIPO={g24:'24',g12:'12',noc:'N',fel:'Fe',con:'C',plan:'Pl',otro:'·',vac:'V'};
+const inicialDia=e=>{if(e.tipo==='vac')return 'V';const l=(e.lugar||'').trim()||(esPasiva(e)?'Pasiva':'');return l?l[0].toUpperCase():INI_TIPO[e.tipo]||'·'};
 const descT=e=>(CORTO[e.tipo]||'Turno')+(e.lugar?' · '+e.lugar:esPasiva(e)?' · Pasiva':e.tipo==='plan'&&e.nota?' · '+e.nota:'');
 function intervalos(){
   return eventos.filter(e=>TRABAJO.includes(e.tipo)&&!cedida(e)&&e.ini&&horas(e)>0).map(e=>{
@@ -101,6 +102,12 @@ function calcularAlertas(){
       const a=bloques[i-1].items.at(-1).e,b=bloques[i].items[0].e;
       out.push({grave:gap<8,fecha:b.fecha,que:`Solo ${Math.round(gap)} h de descanso`,det:`${descT(a)} termina ${fechaCorta(iso(new Date(bloques[i-1].fin)))} a las ${hhmm(bloques[i-1].fin)} y ${descT(b)} empieza ${fechaCorta(b.fecha)} a las ${b.ini}`});
     }
+  }
+  const vacs=eventos.filter(e=>e.tipo==='vac');
+  if(vacs.length)for(const g of eventos){
+    if(!TRABAJO.includes(g.tipo)||cedida(g))continue;
+    const v=vacs.find(v=>v.fecha===g.fecha&&(!clave(v.lugar)||clave(v.lugar)===clave(g.lugar)));
+    if(v)out.push({grave:false,fecha:g.fecha,que:'Guardia en vacaciones',det:`${descT(g)}${g.ini?' ('+rango(g)+')':''} cae en tus vacaciones${v.lugar?' de '+v.lugar:''}. Borrala o marcala como cedida si no la hacés.`});
   }
   return out.sort((a,b)=>a.fecha.localeCompare(b.fecha));
 }
@@ -215,7 +222,7 @@ function renderStats(){
   const g=delMes.filter(e=>TIPOS[e.tipo]?.guardia&&!cedida(e));
   $('s-guardias').textContent=g.length;
   $('s-horas').textContent=g.reduce((s,e)=>s+horas(e),0)+' h';
-  const ocupados=new Set(delMes.filter(e=>e.tipo!=='plan'&&!cedida(e)).map(e=>e.fecha));
+  const ocupados=new Set(delMes.filter(e=>e.tipo!=='plan'&&e.tipo!=='vac'&&!cedida(e)).map(e=>e.fecha));
   $('s-libres').textContent=new Date(y,m+1,0).getDate()-ocupados.size;
   const now=new Date(); const ahora=iso(now)+' '+pad(now.getHours())+':'+pad(now.getMinutes());
   const p=eventos.filter(e=>TIPOS[e.tipo]?.guardia&&!cedida(e)&&(e.fecha+' '+(e.ini||'00:00'))>=ahora).sort((a,b)=>(a.fecha+a.ini).localeCompare(b.fecha+b.ini))[0];
@@ -423,7 +430,7 @@ const errGuardar=err=>{console.error(err);toast(err&&err.code==='permission-deni
 
 // Lugares y accesos rápidos, a partir de lo que ya está cargado
 const clave=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const CORTO={g24:'24 h',g12:'12 h',noc:'Nocturna',fel:'Fellowship',con:'Consultorio',plan:'Plan',otro:'Otro'};
+const CORTO={g24:'24 h',g12:'12 h',noc:'Nocturna',fel:'Fellowship',con:'Consultorio',plan:'Plan',otro:'Otro',vac:'Vacaciones'};
 function lugaresUsados(){
   const m=new Map();
   for(const e of eventos){const k=clave(e.lugar);if(!k)continue;const x=m.get(k)||{n:0,formas:new Map()};x.n++;x.formas.set(e.lugar.trim(),(x.formas.get(e.lugar.trim())||0)+1);m.set(k,x)}
@@ -432,7 +439,7 @@ function lugaresUsados(){
 function rapidosUsados(){
   const m=new Map();
   for(const e of eventos){
-    if(!TIPOS[e.tipo]||e.tipo==='plan')continue;
+    if(!TIPOS[e.tipo]||e.tipo==='plan'||e.tipo==='vac')continue;
     const nota=!clave(e.lugar)&&(e.nota||'').trim().length<=25?(e.nota||'').trim():'';
     const k=[e.tipo,clave(e.lugar),clave(nota),e.ini||'',e.fin||''].join('|');
     const x=m.get(k)||{n:0,e,nota};x.n++;m.set(k,x);
@@ -510,12 +517,27 @@ $('f-lugar').addEventListener('input',montoSugerido);
 $('f-cambio').addEventListener('change',()=>{$('colega-label').hidden=!$('f-cambio').value;if($('f-cambio').value)$('f-colega').focus()});
 
 // Formulario
-function aplicarTipo(){const t=TIPOS[$('f-tipo').value];$('f-ini').value=t.ini;$('f-fin').value=t.fin}
+function aplicarTipo(){const t=TIPOS[$('f-tipo').value];$('f-ini').value=t.ini;$('f-fin').value=t.fin;modoVac()}
+function fechasRango(d,h){const out=[];if(!d)return out;const x=parse(d);if(!h||h<d)h=d;while(iso(x)<=h&&out.length<62){out.push(iso(x));x.setDate(x.getDate()+1)}return out}
+function modoVac(){
+  const v=$('f-tipo').value==='vac';
+  $('horas-row').hidden=v;$('monto-row').hidden=v;$('cambio-row').hidden=v;
+  $('rep-row').hidden=v||!!editId;$('vac-row').hidden=!v||!!editId;
+  $('f-fecha-lbl').textContent=v&&!editId?'Desde':'Fecha';
+  $('f-lugar').placeholder=v?'Opcional: de qué trabajo':'Elegí o escribí uno nuevo';
+  if(v&&!editId){
+    if(!$('f-vac-hasta').value||$('f-vac-hasta').value<$('f-fecha').value)$('f-vac-hasta').value=$('f-fecha').value;
+    const n=fechasRango($('f-fecha').value,$('f-vac-hasta').value).length;
+    $('vac-prev').textContent=n?`${n} ${n===1?'día':'días'}${n>=62?' (máximo por vez)':''}`:'';
+  }
+}
+['f-fecha','f-vac-hasta'].forEach(id=>$(id).addEventListener('change',modoVac));
 function resetForm(){
   editId=null;$('f').reset();$('f-tipo').value='g24';aplicarTipo();$('f-fecha').value=sel;
   $('f-monto').dataset.manual='';$('f-cobrada').checked=false;$('f-cambio').value='';$('f-colega').value='';$('colega-label').hidden=true;$('f-hasta').value='';$('f-dias').querySelectorAll('input').forEach(i=>i.checked=false);$('rep-row').hidden=false;marcarLugar();vistaPrevia();
   montoSugerido();
   $('form-titulo').textContent='Agregar turno';$('f-cancelar').hidden=true;$('f-borrar').hidden=true;$('f-borrar').textContent='Eliminar';$('f-borrar').dataset.c='';
+  $('f-vac-hasta').value='';$('f-borrar-periodo').hidden=true;$('f-borrar-periodo').dataset.c='';modoVac();
 }
 function editar(id){
   const e=eventos.find(x=>x.id===id);if(!e)return;
@@ -523,8 +545,20 @@ function editar(id){
   $('f-lugar').value=e.lugar||'';$('f-nota').value=e.nota||'';$('rep-row').hidden=true;marcarLugar();
   $('f-monto').value=e.monto||'';$('f-cobrada').checked=!!e.cobrada;$('f-cambio').value=e.cambio||'';$('f-colega').value=e.colega||'';$('colega-label').hidden=!e.cambio;
   $('form-titulo').textContent='Editar turno';$('f-cancelar').hidden=false;$('f-borrar').hidden=false;$('f-borrar').textContent='Eliminar';$('f-borrar').dataset.c='';
+  modoVac();
+  const per=e.tipo==='vac'?periodoVac(e):[];
+  $('f-borrar-periodo').hidden=per.length<2;$('f-borrar-periodo').dataset.c='';$('f-borrar-periodo').textContent=`Eliminar todo el período (${per.length} días)`;
   $('form-card').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'});
 }
+function periodoVac(e){return eventos.filter(x=>x.tipo==='vac'&&x.creado===e.creado&&clave(x.lugar)===clave(e.lugar))}
+$('f-borrar-periodo').addEventListener('click',async()=>{
+  const b=$('f-borrar-periodo');const e=eventos.find(x=>x.id===editId);if(!e)return;
+  const per=periodoVac(e);
+  if(!b.dataset.c){b.dataset.c='1';b.textContent=`Confirmar: borrar ${per.length} días`;return}
+  const batch=writeBatch(db);for(const x of per)batch.delete(doc(turnosCol,x.id));
+  batch.commit().catch(errGuardar);
+  toast(`Vacaciones borradas (${per.length} días)`);resetForm();
+});
 $('f-tipo').addEventListener('change',aplicarTipo);
 $('f-cancelar').addEventListener('click',resetForm);
 $('f-borrar').addEventListener('click',()=>{
@@ -541,6 +575,17 @@ $('f').addEventListener('submit',ev=>{
   if(!editId&&!(Math.round(Number(base.monto))>0)&&modoGrupo(grupoMonto(base))==='fijo')base.pago='fijo';
   base.neto='';
   {const tc=calcTarifa(base); if(tc&&!$('f-monto').dataset.manual&&!$('f-cobrada').checked){base.pago=tc.pago;base.monto=tc.monto||'';base.neto=tc.neto||''}}
+  if(base.tipo==='vac'){Object.assign(base,{ini:'',fin:'',monto:'',neto:'',pago:'',cambio:'',colega:'',cobrada:false})}
+  const errVac=err=>{if(err&&err.code==='permission-denied'&&base.tipo==='vac')toast('Para cargar vacaciones falta actualizar las reglas de Firebase. Pedíselo a Claude.');else errGuardar(err)};
+  if(!editId&&base.tipo==='vac'){
+    const dias=fechasRango(fecha,$('f-vac-hasta').value).filter(f=>!yaExiste(f,'vac',''));
+    if(!dias.length){toast('Esos días ya estaban cargados como vacaciones.');return}
+    const batch=writeBatch(db);const cr=Date.now();
+    for(const f of dias)batch.set(doc(turnosCol,crypto.randomUUID()),permitido({...base,fecha:f,creado:cr}));
+    batch.commit().catch(errVac);
+    toast(`Vacaciones cargadas: ${dias.length} ${dias.length===1?'día':'días'}`);
+    sel=fecha;resetForm();render();return;
+  }
   if(editId){
     const prev=eventos.find(x=>x.id===editId)||{};
     setDoc(doc(turnosCol,editId),permitido({...base,pago:base.pago==='fijo'?'fijo':Math.round(Number(base.monto))>0?'':(prev.pago||''),neto:base.neto!==''?base.neto:(Number(base.monto)===prev.monto?prev.neto:''),creadoPor:prev.creadoPor||sesion.nombre,creado:prev.creado,editado:Date.now()})).catch(errGuardar);

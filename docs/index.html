@@ -25,7 +25,7 @@ html,body{margin:0}
 /* Layout: franja de resumen arriba; calendario mensual a la izquierda, panel del día + formulario a la derecha; una columna en el teléfono */
 :root{
   --bg:#f3f6f8; --surface:#ffffff; --ink:#14232e; --muted:#5d6f7b; --line:#d9e2e8; --accent:#0b6e7f; --accent-ink:#ffffff; --today:#e3f1f3;
-  --t-g24:#c2364b; --t-g12:#d9822b; --t-noc:#4b4fb0; --t-fel:#0b6e7f; --t-con:#5b8a3a; --t-plan:#b04a9a; --t-otro:#6c7a86;
+  --t-g24:#c2364b; --t-g12:#d9822b; --t-noc:#4b4fb0; --t-fel:#0b6e7f; --t-con:#5b8a3a; --t-plan:#b04a9a; --t-otro:#6c7a86; --t-vac:#c9a227;
   --danger:#b3261e;
   --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --f-body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
@@ -33,10 +33,10 @@ html,body{margin:0}
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0e171d; --surface:#15222a; --ink:#e4edf2; --muted:#93a6b2; --line:#26363f; --accent:#4cc2d3; --accent-ink:#06232a; --today:#17333b;
-  --t-g24:#f06a7c; --t-g12:#f0a457; --t-noc:#8f93f0; --t-fel:#4cc2d3; --t-con:#93c56d; --t-plan:#e07fcb; --t-otro:#9aa9b5; --danger:#ff8a80; color-scheme:dark}}
+  --t-g24:#f06a7c; --t-g12:#f0a457; --t-noc:#8f93f0; --t-fel:#4cc2d3; --t-con:#93c56d; --t-plan:#e07fcb; --t-otro:#9aa9b5; --t-vac:#e8c547; --danger:#ff8a80; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0e171d; --surface:#15222a; --ink:#e4edf2; --muted:#93a6b2; --line:#26363f; --accent:#4cc2d3; --accent-ink:#06232a; --today:#17333b;
-  --t-g24:#f06a7c; --t-g12:#f0a457; --t-noc:#8f93f0; --t-fel:#4cc2d3; --t-con:#93c56d; --t-plan:#e07fcb; --t-otro:#9aa9b5; --danger:#ff8a80; color-scheme:dark}
+  --t-g24:#f06a7c; --t-g12:#f0a457; --t-noc:#8f93f0; --t-fel:#4cc2d3; --t-con:#93c56d; --t-plan:#e07fcb; --t-otro:#9aa9b5; --t-vac:#e8c547; --danger:#ff8a80; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
@@ -399,12 +399,16 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
           </div>
           <label for="f-tipo">Tipo<select id="f-tipo"></select></label>
           <div class="row">
-            <label for="f-fecha">Fecha<input id="f-fecha" type="date" required></label>
+            <label for="f-fecha"><span id="f-fecha-lbl">Fecha</span><input id="f-fecha" type="date" required></label>
             <label for="f-lugar">Lugar<input id="f-lugar" type="text" list="lugares" autocomplete="off" placeholder="Elegí o escribí uno nuevo" maxlength="80"></label>
             <datalist id="lugares"></datalist>
           </div>
+          <div class="row" id="vac-row" hidden>
+            <label for="f-vac-hasta">Hasta (incluido)<input id="f-vac-hasta" type="date"></label>
+            <p class="note" id="vac-prev" style="align-self:end;margin:0 0 9px"></p>
+          </div>
           <div class="chips" id="lugar-chips" aria-label="Lugares usados"></div>
-          <div class="row">
+          <div class="row" id="horas-row">
             <label for="f-ini">Desde<input id="f-ini" type="time"></label>
             <label for="f-fin">Hasta<input id="f-fin" type="time"></label>
           </div>
@@ -428,11 +432,11 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
             </fieldset>
             <p class="note" id="rep-prev" hidden></p>
           </div>
-          <div class="row">
+          <div class="row" id="monto-row">
             <label for="f-monto">Monto bruto ($)<input id="f-monto" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional"></label>
             <label class="check" for="f-cobrada"><input id="f-cobrada" type="checkbox">Ya la cobré</label>
           </div>
-          <div class="row">
+          <div class="row" id="cambio-row">
             <label for="f-cambio">Cambio con un colega
               <select id="f-cambio">
                 <option value="">Sin cambio</option>
@@ -447,6 +451,7 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
             <button class="primary" id="f-guardar" type="submit">Guardar</button>
             <button id="f-cancelar" type="button" hidden>Cancelar</button>
             <button class="danger" id="f-borrar" type="button" hidden>Eliminar</button>
+            <button class="danger" id="f-borrar-periodo" type="button" hidden>Eliminar todo el período</button>
           </div>
           <p class="note">Si “Hasta” es menor que “Desde”, el turno termina al día siguiente.</p>
         </form>
@@ -472,6 +477,6 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
 </div>
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

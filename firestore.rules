@@ -16,7 +16,7 @@ service cloud.firestore {
     function turnoValido(d) {
       return d.keys().hasOnly(['tipo', 'fecha', 'ini', 'fin', 'lugar', 'nota', 'creadoPor', 'creado', 'editado', 'monto', 'cobrada', 'cambio', 'colega', 'pago', 'neto'])
         && d.keys().hasAll(['tipo', 'fecha'])
-        && d.tipo in ['g24', 'g12', 'noc', 'fel', 'con', 'plan', 'otro']
+        && d.tipo in ['g24', 'g12', 'noc', 'fel', 'con', 'plan', 'otro', 'vac']
         && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && horaValida(d.get('ini', '')) && horaValida(d.get('fin', ''))
         && d.get('lugar', '') is string && d.get('lugar', '').size() <= 80
