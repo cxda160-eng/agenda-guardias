@@ -138,10 +138,18 @@ textarea{resize:vertical;min-height:54px}
 .fondo span.ced{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 22%,var(--surface)) 0 6px,var(--surface) 6px 12px)}
 .day.lleno .chip{background:transparent;color:color-mix(in srgb,var(--c) 65%,var(--ink));padding:0 2px;font-weight:700}
 .day.lleno .num{color:var(--ink)}
-.chip .ini{display:none}
+.chip .ini{display:block}
+.chip .txt{display:none}
+.day.lleno .chip{font-size:12px}
+.chip .ini small{font-size:10.5px}
+.chip .ini b,.chip .ini small{display:block;white-space:normal;overflow-wrap:anywhere}
+.chip .ini small{font-size:9px;font-weight:600;opacity:.8;margin-top:1px}
 .day.today .num{align-self:flex-start;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px;font-weight:700}
 @media (max-width:520px){
-  .day.lleno .chip{font-size:11px;line-height:1.2;text-align:center}
+  .day.lleno .chip{font-size:9.5px;line-height:1.1;text-align:center;padding:0;letter-spacing:-.35px;white-space:normal;overflow:visible}
+  .day.lleno .chip+.chip{margin-top:2px}
+  .day.lleno{padding-left:2px;padding-right:2px}
+  .chip .ini.largo b{font-size:8.5px;letter-spacing:-.45px}
   .chip .txt{display:none}
   .chip .ini{display:inline}
 }
@@ -477,6 +485,6 @@ a.btnlink{display:inline-block;text-decoration:none;font-weight:700;border-radiu
 </div>
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

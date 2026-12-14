@@ -33,6 +33,24 @@ const fechaLarga=s=>{const d=parse(s);return DIAS[d.getDay()]+' '+d.getDate()+' 
 const fechaCorta=s=>{const d=parse(s);return DIAS[d.getDay()].slice(0,3)+' '+d.getDate()+' '+MESES[d.getMonth()].slice(0,3)};
 const rango=e=>e.ini?(e.ini+(e.fin?' – '+e.fin+(cruza(e)?' (+1)':''):'')):'Todo el día';
 const color=t=>`var(--t-${TIPOS[t]?t:'otro'})`;
+// Cada hospital/lugar tiene su propio color (estable: depende del nombre, no del orden)
+const PALETA_LUG=['#2f6fd0','#c2364b','#7b4fc0','#c04a9a','#d9822b','#5b8a3a','#8c5a3c','#3a8fb7','#9a7d12','#1f9a8a'];
+let mapaColLug=new Map(), firmaColLug='';
+function coloresLugares(){
+  const ks=[...new Set(eventos.filter(e=>e.tipo!=='vac').map(e=>clave(e.lugar)).filter(Boolean))].sort();
+  const f=ks.join('|'); if(f===firmaColLug)return mapaColLug;
+  const m=new Map(), usados=new Set();
+  for(const k of ks){
+    let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;
+    let i=h%PALETA_LUG.length;
+    for(let n=0;n<PALETA_LUG.length&&usados.has(i);n++)i=(i+1)%PALETA_LUG.length;
+    usados.add(i);m.set(k,PALETA_LUG[i]);
+  }
+  firmaColLug=f;mapaColLug=m;return m;
+}
+const colorEv=e=>{if(e.tipo==='vac')return color('vac');if(esPasiva(e)&&!clave(e.lugar).replace('pasiva',''))return color('otro');const k=clave(e.lugar);return (k&&coloresLugares().get(k))||color(e.tipo)};
+const TIPO_DIA={g24:'24 h',g12:'12 h',noc:'Noche',fel:'',con:'',plan:'Plan',otro:'',vac:''};
+const nombreDia=e=>e.tipo==='vac'?'Vacaciones':((e.lugar||'').trim()||(esPasiva(e)?'Pasiva':({fel:'Fellow',con:'Consult.'})[e.tipo]||CORTO[e.tipo]||'Turno'));
 
 // Almacenamiento local: solo la sesión de este dispositivo
 const ls={get(k){try{return localStorage.getItem(k)}catch(_){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(_){}},del(k){try{localStorage.removeItem(k)}catch(_){}}};
@@ -57,7 +75,13 @@ let eventos=[];
 const hoy=new Date(); let vista=new Date(hoy.getFullYear(),hoy.getMonth(),1); let sel=iso(hoy); let editId=null;
 
 $('f-tipo').innerHTML=Object.entries(TIPOS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-$('legend').innerHTML=Object.entries(TIPOS).map(([k,v])=>`<span style="--c:${color(k)}">${v.label}</span>`).join('');
+function renderLeyenda(){
+  const lug=coloresLugares(), nombres=new Map(lugaresUsados().map(l=>[clave(l),l]));
+  const tiposSinLugar=new Set(eventos.filter(e=>e.tipo!=='vac'&&!clave(e.lugar)&&!esPasiva(e)).map(e=>e.tipo)), hayPasiva=eventos.some(e=>esPasiva(e)&&!clave(e.lugar).replace('pasiva',''));
+  $('legend').innerHTML=[...lug.entries()].sort((a,b)=>(nombres.get(a[0])||a[0]).localeCompare(nombres.get(b[0])||b[0],'es')).map(([k,c])=>`<span style="--c:${c}">${esc(nombres.get(k)||k)}</span>`).join('')
+    +Object.entries(TIPOS).filter(([k])=>tiposSinLugar.has(k)).map(([k,v])=>`<span style="--c:${color(k)}">${v.label}</span>`).join('')
+    +(hayPasiva?`<span style="--c:${color('otro')}">Pasiva</span>`:'')+`<span style="--c:${color('vac')}">Vacaciones</span>`;
+}
 
 function toast(msg,accion,fn){
   const t=$('toast');t.textContent=msg;
@@ -188,8 +212,8 @@ function renderCal(){
     if(i>=35&&d.getMonth()!==vista.getMonth())break;
     const s=iso(d), ev=porDia(s);
     const cls=['day',d.getMonth()!==vista.getMonth()?'out':'',s===hoyS?'today':'',s===sel?'sel':'',diasAlerta.has(s)?'alerta':'',FERIADOS.has(s)?'feriado':''].join(' ');
-    const fondo=ev.length?`<div class="fondo">${ev.slice(0,2).map(e=>`<span class="${cedida(e)?'ced':esPasiva(e)?'pas':''}" style="--c:${color(e.tipo)}"></span>`).join('')}</div>`:'';
-    const chips=ev.slice(0,3).map(e=>`<div class="chip${cedida(e)?' cedida':''}" style="--c:${color(e.tipo)}" title="${esc(descT(e))}"><b class="ini">${esc(inicialDia(e))}</b><span class="txt">${e.ini&&!['g24','noc'].includes(e.tipo)?e.ini+' ':''}${esc(descT(e))}</span></div>`).join('');
+    const fondo=ev.length?`<div class="fondo">${ev.slice(0,2).map(e=>`<span class="${cedida(e)?'ced':esPasiva(e)?'pas':''}" style="--c:${colorEv(e)}"></span>`).join('')}</div>`:'';
+    const chips=ev.slice(0,3).map(e=>`<div class="chip${cedida(e)?' cedida':''}" style="--c:${colorEv(e)}" title="${esc(descT(e))}"><span class="ini${nombreDia(e).length>8?' largo':''}"><b>${esc(nombreDia(e))}</b>${TIPO_DIA[e.tipo]&&(e.lugar||'').trim()?`<small>${TIPO_DIA[e.tipo]}</small>`:''}</span><span class="txt">${e.ini&&!['g24','noc'].includes(e.tipo)?e.ini+' ':''}${esc(descT(e))}</span></div>`).join('');
     const more=ev.length>3?`<div class="more">+${ev.length-3} más</div>`:'';
     cells.push(`<div class="${cls}${ev.length?' lleno':''}" data-d="${s}" tabindex="0" role="button" aria-label="${fechaLarga(s)}, ${ev.length?ev.map(descT).join(', '):'sin turnos'}">${fondo}<span class="num">${d.getDate()}</span>${chips}${more}</div>`);
   }
@@ -200,7 +224,7 @@ function itemHTML(e,conFecha){
   const tags=(e.cambio==='cedida'?`<span class="tag ced">cedida${e.colega?' a '+esc(e.colega):''}</span>`:'')
     +(e.cambio==='tomada'?`<span class="tag">cubrí${e.colega?' a '+esc(e.colega):''}</span>`:'')
     +(e.pago==='fijo'&&!cedida(e)?'<span class="tag fijo">sueldo fijo</span>':'')+(e.monto&&!cedida(e)?`<span class="tag ${e.cobrada?'ok':'pend'}">${fmt$(e.monto)}${e.neto?' · neto '+fmt$(e.neto):''} · ${e.cobrada?'cobrada':'a cobrar'}</span>`:'')+(FERIADOS.has(e.fecha)?'<span class="tag fer">feriado</span>':'');
-  return `<div class="item${cedida(e)?' cedida':''}" style="--c:${color(e.tipo)}" data-id="${esc(e.id)}" tabindex="0" role="button">
+  return `<div class="item${cedida(e)?' cedida':''}" style="--c:${colorEv(e)}" data-id="${esc(e.id)}" tabindex="0" role="button">
     <i></i><div><div class="t">${esc((TIPOS[e.tipo]||TIPOS.otro).label)}${tags}</div>
     <div class="m mono">${conFecha?fechaCorta(e.fecha)+' · ':''}${rango(e)}${horas(e)?' · '+horas(e)+' h':''}</div>
     ${e.lugar||e.nota||quien?`<div class="m">${esc(e.lugar)}${e.lugar&&e.nota?' — ':''}${esc(e.nota)}${quien}</div>`:''}</div>
@@ -322,7 +346,7 @@ $('cobro-tabla').addEventListener('click',async ev=>{
     await batch.commit();toast(g.pend.length+' guardias de '+g.nombre+' marcadas como cobradas');
   }catch(err){errGuardar(err)}
 });
-function render(){renderAlertas();renderTarifas();renderCobro();renderCal();renderDia();renderProx();renderStats();actualizarSugerencias();vistaPrevia();actualizarOrden()}
+function render(){renderAlertas();renderTarifas();renderCobro();renderLeyenda();renderCal();renderDia();renderProx();renderStats();actualizarSugerencias();vistaPrevia();actualizarOrden()}
 
 // Tarifas por lugar: valor según el día, proporcional a las horas, y días de sueldo fijo
 let tarifas={}, reglasTarifas=false, desTarifas=null;
