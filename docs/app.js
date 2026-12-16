@@ -798,6 +798,7 @@ function salir(msg){
   $('l-err').hidden=!msg;$('l-err').textContent=msg||'';
 }
 $('btn-salir').onclick=()=>salir();
+$('pin-mostrar').onclick=()=>{const v=$('pin-ver'),oculto=$('pin-mostrar').textContent==='Mostrar';v.textContent=oculto?(sesion.pin||'—'):'••••';$('pin-mostrar').textContent=oculto?'Ocultar':'Mostrar'};
 async function abrir(pin){agendaId=await idAgenda(pin);turnosCol=collection(db,'agendas',agendaId,'turnos');return doc(db,'agendas',agendaId,'meta','info')}
 $('lf').addEventListener('submit',async e=>{
   e.preventDefault();
